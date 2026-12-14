@@ -2,6 +2,13 @@ const $=id=>document.getElementById(id), map=L.map('map',{worldCopyJump:true}).s
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 const overlay=L.layerGroup().addTo(map);
 let start=null,marker=null,picking=false,run=0,locationRequest=0,options=[],unit='mi',searchShape='loop',busy=false;
+const moreRoutes=$('more-routes');
+let routeSearch=null;
+function setSearching(searching){
+ busy=searching;
+ $('find').disabled=searching;
+ moreRoutes.disabled=searching;
+}
 function el(tag,txt){const n=document.createElement(tag);if(txt)n.textContent=txt;return n}
 function link(label,url){const a=el('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
 const liveLayer=L.layerGroup().addTo(map);
@@ -20,7 +27,12 @@ function refreshMapSize(){requestAnimationFrame(()=>map.invalidateSize({pan:fals
 $('start-run-map').onclick=()=>{
  if(runningMap)return;
  runningMap=true;followRunner=true;lastFix=null;
- if(busy){run++;busy=false;$('find').disabled=false}
+ if(busy){
+  run++;
+  setSearching(false);
+  moreRoutes.hidden=!routeSearch;
+  $('status').textContent='Route search paused.';
+ }
  document.body.classList.add('running');$('run-controls').hidden=false;
  $('gps-status').textContent='Locating you…';refreshMapSize();keepMapAwake();
  const session=++locationRequest;
@@ -46,7 +58,7 @@ $('exit-run').onclick=()=>{
  if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null}
  document.body.classList.remove('running');$('run-controls').hidden=true;refreshMapSize();$('start-run-map').focus();
 };
-function clearResults(){run++;busy=false;$('find').disabled=false;options=[];overlay.clearLayers();$('routes').replaceChildren();$('sources').replaceChildren();$('status').textContent='Set your starting point and distance to see routes here.'}
+function clearResults(){run++;setSearching(false);routeSearch=null;moreRoutes.hidden=true;options=[];overlay.clearLayers();$('routes').replaceChildren();$('sources').replaceChildren();$('status').textContent='Set your starting point and distance to see routes here.'}
 function choose(p,label){clearResults();locationRequest++;start=p;picking=false;$('chosen').textContent=label;$('places').replaceChildren();$('mapstate').textContent='Start selected';map.setView(p,15);if(marker)marker.remove();marker=L.circleMarker(p,{radius:7,color:'#163a31',fillColor:'#fac47c',weight:3,fillOpacity:1}).bindTooltip('Start / finish').addTo(map)}
 $('pick').onclick=()=>{picking=true;$('mapstate').textContent='Tap your starting point';$('map').scrollIntoView({behavior:'smooth',block:'center'})};
 map.on('click',e=>{if(picking)choose([e.latlng.lat,e.latlng.wrap().lng],'Pinned start')});
@@ -205,7 +217,7 @@ $('import-gpx').onchange=async event=>{
  }catch(error){$('import-status').textContent=error.message}
  event.target.value='';
 };
-function render(){const root=$('routes');root.replaceChildren();options.forEach((o,i)=>{const card=el('div');card.className='card';const b=el('button',fmt(o.distance)+' · '+(o.name||'Route '+(i+1)));b.onclick=()=>{show(i);$('map').scrollIntoView({behavior:'smooth',block:'center'})};card.append(b);
+function render(first=0){const root=$('routes');if(first===0)root.replaceChildren();options.slice(first).forEach((o,index)=>{const i=first+index;const card=el('div');card.className='card';const b=el('button',fmt(o.distance)+' · '+(o.name||'Route '+(i+1)));b.setAttribute('aria-pressed','false');b.onclick=()=>{show(i);$('map').scrollIntoView({behavior:'smooth',block:'center'})};card.append(b);
  const note=el('p');note.className='evidence';if(o.kind){note.append(o.kind+' · starts '+fmt(o.fromStart)+' away · ',o.url?link(o.credit,o.url):(o.credit||''));}else if(o.evidence){note.append('Passes within 75 m of ',link(o.evidence.name,o.evidence.url))}else note.textContent='Pedestrian route · running activity unverified';card.append(note);for(const [j,id] of (o.mapIds||[]).entries()){card.append(link('Guide map on MapMyRun'+(o.mapIds.length>1?' '+(j+1):''),'https://www.mapmyrun.com/routes/view/'+id))}card.append(el('p',o.crossings==null?'Mapped crossing estimate unavailable':'Nearby mapped crossing visits: '+o.crossings));
  const title=routeTitle(o,i),file=routeFile(o.points,i,title,o.credit);
  if(isAndroid && tripaceLink(o.points,title).length<12000){const open=el('a','Open in Tripace Pro');open.className='tripace';open.href=tripaceLink(o.points,title);card.append(open)}
@@ -234,11 +246,11 @@ function render(){const root=$('routes');root.replaceChildren();options.forEach(
   card.append(share);
  }
  card.append(download,saveButton(o,title));
- root.append(card)});if(options.length)show(0)}
+ root.append(card)});if(first===0&&options.length)show(0)}
 $('planner').onsubmit=async e=>{e.preventDefault();if(!start){$('chosen').textContent='Use GPS, search for a place, or tap Pick on map first.';return}
  clearResults();const id=run,p=start.slice();unit=$('unit').value;const target=+$('distance').value*(unit==='mi'?1609.344:1000);
  if(target<500||target>42200){$('status').textContent='Choose a distance from 0.5 to 42 km (0.32 to 26.2 mi).';return}
- searchShape=document.querySelector('[name=shape]:checked').value;busy=true;$('find').disabled=true;$('status').textContent='Looking for nearby running courses and tracks…';$('status').scrollIntoView({behavior:'smooth',block:'center'});
+ searchShape=document.querySelector('[name=shape]:checked').value;setSearching(true);$('status').textContent='Looking for nearby running courses and tracks…';$('status').scrollIntoView({behavior:'smooth',block:'center'});
  const races=p[0]>24&&p[0]<47&&p[1]>122&&p[1]<147?json('./race-courses.json'):[];
  const [mapped,events,crossings,catalog,parkruns]=await Promise.allSettled([courses(p,target),json('./events.json'),mappedCrossings(p,target),races,target>=3500&&target<=8100?json('./parkrun-courses.json'):null]);
  const failed=mapped.status==='rejected';
@@ -253,38 +265,85 @@ $('planner').onsubmit=async e=>{e.preventDefault();if(!start){$('chosen').textCo
  const entries=(parkruns.value?.routes||[]).map(r=>({...r,line:r.points,credit:'© OpenStreetMap contributors · ODbL'})).concat(items,recorded,searchShape==='back'?conventionCourses:[]);
  const community=nearbyCourses(p,target,entries,crossings.value);
  if(community.length){options=community;render();$('status').textContent='Showing nearby courses.'}
- const generated=[];
- let scale=1,errors=0;
- for(let k=0;k<7;k++){if(id!==run)return;$('status').textContent='Checking route '+(k+1)+' of 7 · '+(community.length+generated.length)+' candidates found';try{
- const o=await candidate(p,target,searchShape,initial+k*2.4,scale,items);if(id!==run)return;if(o){scale=Math.max(.55,Math.min(1.8,scale*target/o.distance));
- o.crossings=crossingVisits(o.points,crossings.value);generated.push(o)}}catch{errors++;if(errors>=3)break}if(k<6)await new Promise(resolve=>setTimeout(resolve,1100))}
+ routeSearch={point:p,target,shape:searchShape,items,crossings:crossings.value,angle:initial,scale:1,pending:[]};
+ await searchRoutes(routeSearch,id,{community,entries});
+};
+moreRoutes.onclick=()=>{
+ if(!routeSearch||busy)return;
+ setSearching(true);
+ $('status').textContent='Looking for more routes…';
+ return searchRoutes(routeSearch,++run);
+};
+function routesOverlap(routeCells,otherCells){
+ let shared=0;
+ for(const cell of routeCells)if(otherCells.has(cell))shared++;
+ return shared>0&&shared>=.72*Math.min(routeCells.size,otherCells.size);
+}
+async function searchRoutes(search,id,firstSearch){
+ const {point,target,shape,items,crossings,pending}=search;
+ const firstAngle=search.angle;
+ let errors=0;
+ for(let k=0;k<7;k++){
+  if(id!==run)return;
+  $('status').textContent=(firstSearch?'Checking route ':'Checking more routes · ')+(k+1)+' of 7';
+  const angle=search.angle;
+  search.angle=(angle+2.4)%(2*Math.PI);
+  try{
+   const route=await candidate(point,target,shape,angle,search.scale,items);
+   if(id!==run)return;
+   if(route){
+    search.scale=Math.max(.55,Math.min(1.8,search.scale*target/route.distance));
+    route.crossings=crossingVisits(route.points,crossings);
+    pending.push(route);
+   }
+  }catch{if(id!==run)return;if(++errors>=3)break}
+  if(k<6)await new Promise(resolve=>setTimeout(resolve,1100));
+ }
  if(id!==run)return;
  const near=route=>Math.abs(route.distance-target)<=target*.22;
- if(searchShape==='loop'&&!community.length&&!generated.some(near)){
+ if(firstSearch&&shape==='loop'&&!firstSearch.community.length&&!pending.some(near)){
   for(const turn of [0,2.4,4.8]){
    $('status').textContent='Looking for a shorter return path or an out-and-back alternative…';
    try{
-    const route=await candidate(p,target,'back',initial+turn,1,items);
+    const route=await candidate(point,target,'back',firstAngle+turn,1,items);
     if(id!==run)return;
     if(route){
      route.shape='back';
      route.name=(route.name||'Pedestrian route')+' · out & back';
-     route.crossings=crossingVisits(route.points,crossings.value);
-     generated.push(route);
+     route.crossings=crossingVisits(route.points,crossings);
+     pending.push(route);
      if(near(route))break;
     }
    }catch{if(id!==run)return;errors++}
   }
  }
- if(!community.length&&!generated.length){
-  community.push(...nearbyCourses(p,target,entries,crossings.value,true));
+ if(firstSearch&&!firstSearch.community.length&&!pending.length){
+  options=nearbyCourses(point,target,firstSearch.entries,crossings,true);
+  render();
  }
  const deviation=route=>Math.abs(route.distance-target)/target;
- generated.sort((a,b)=>Number(near(b))-Number(near(a))||
+ pending.sort((a,b)=>Number(near(b))-Number(near(a))||
   (!near(a)?deviation(a)-deviation(b):0)||
   (a.crossings??Infinity)-(b.crossings??Infinity)||
   Number(!!b.evidence)-Number(!!a.evidence)||deviation(a)-deviation(b));
- const best=[];for(const route of generated){if(best.every(other=>{let shared=0;for(const c of route.cells)if(other.cells.has(c))shared++;return shared/Math.min(route.cells.size,other.cells.size)<.72}))best.push(route);if(best.length===3)break}options=community.concat(best);render();busy=false;$('find').disabled=false;
- $('status').textContent=options.length?options.length+' option'+(options.length===1?'':'s')+' for your '+fmt(target)+' request. '+(options.some(near)?'':'Closest available distance: '+fmt(options.reduce((a,b)=>deviation(a)<deviation(b)?a:b).distance)+'. ')+(best.some(o=>o.shape==='back')?'Out-and-back alternatives are labeled. ':'')+'Check current access and crossings.':errors>=3?'Pedestrian routing service unavailable. Retry in a moment.':'No walkable path found from this start. Try a nearby trail entrance or street.'};
+ const first=options.length;
+ const shown=firstSearch?[]:options.map(route=>route.cells||cells(route.points));
+ while(pending.length&&options.length-first<3){
+  const route=pending.shift();
+  if(shown.some(other=>routesOverlap(route.cells,other)))continue;
+  options.push(route);
+  shown.push(route.cells);
+ }
+ const added=options.length-first;
+ if(added)render(first);
+ setSearching(false);
+ moreRoutes.hidden=false;
+ if(!firstSearch){
+  $('status').textContent=added?'Found '+added+' more '+(added===1?'route.':'routes.'):
+   errors>=3?'Pedestrian routing service unavailable. Retry in a moment.':'No additional distinct routes found this time.';
+  return;
+ }
+ $('status').textContent=options.length?options.length+' option'+(options.length===1?'':'s')+' for your '+fmt(target)+' request. '+(options.some(near)?'':'Closest available distance: '+fmt(options.reduce((a,b)=>deviation(a)<deviation(b)?a:b).distance)+'. ')+(options.some(o=>o.shape==='back')?'Out-and-back alternatives are labeled. ':'')+'Check current access and crossings.':errors>=3?'Pedestrian routing service unavailable. Retry in a moment.':'No walkable path found from this start. Try a nearby trail entrance or street.';
+}
 for(const n of document.querySelectorAll('#distance,#unit,[name=shape]'))n.addEventListener('input',clearResults);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
