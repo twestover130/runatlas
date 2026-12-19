@@ -220,7 +220,7 @@ $('import-gpx').onchange=async event=>{
 function render(first=0){const root=$('routes');if(first===0)root.replaceChildren();options.slice(first).forEach((o,index)=>{const i=first+index;const card=el('div');card.className='card';const b=el('button',fmt(o.distance)+' · '+(o.name||'Route '+(i+1)));b.setAttribute('aria-pressed','false');b.onclick=()=>{show(i);$('map').scrollIntoView({behavior:'smooth',block:'center'})};card.append(b);
  const note=el('p');note.className='evidence';if(o.kind){note.append(o.kind+' · starts '+fmt(o.fromStart)+' away · ',o.url?link(o.credit,o.url):(o.credit||''));}else if(o.evidence){note.append('Passes within 75 m of ',link(o.evidence.name,o.evidence.url))}else note.textContent='Pedestrian route · running activity unverified';card.append(note);for(const [j,id] of (o.mapIds||[]).entries()){card.append(link('Guide map on MapMyRun'+(o.mapIds.length>1?' '+(j+1):''),'https://www.mapmyrun.com/routes/view/'+id))}card.append(el('p',o.crossings==null?'Mapped crossing estimate unavailable':'Nearby mapped crossing visits: '+o.crossings));
  const title=routeTitle(o,i),file=routeFile(o.points,i,title,o.credit);
- if(isAndroid && tripaceLink(o.points,title).length<12000){const open=el('a','Open in Tripace Pro');open.className='tripace';open.href=tripaceLink(o.points,title);card.append(open)}
+ if(isAndroid && o.credit!=='Tripace Pro' && tripaceLink(o.points,title).length<12000){const open=el('a','Open in Tripace Pro');open.className='tripace';open.href=tripaceLink(o.points,title);card.append(open)}
  const download=el('a','Download GPX');
  download.href='#';
  download.onclick=event=>{
@@ -346,4 +346,26 @@ async function searchRoutes(search,id,firstSearch){
  $('status').textContent=options.length?options.length+' option'+(options.length===1?'':'s')+' for your '+fmt(target)+' request. '+(options.some(near)?'':'Closest available distance: '+fmt(options.reduce((a,b)=>deviation(a)<deviation(b)?a:b).distance)+'. ')+(options.some(o=>o.shape==='back')?'Out-and-back alternatives are labeled. ':'')+'Check current access and crossings.':errors>=3?'Pedestrian routing service unavailable. Retry in a moment.':'No walkable path found from this start. Try a nearby trail entrance or street.';
 }
 for(const n of document.querySelectorAll('#distance,#unit,[name=shape]'))n.addEventListener('input',clearResults);
+// Tripace Pro's "Run Atlas map" button during a workout opens #run=<encoded polyline>&n=<name>&u=<mi|km>:
+// show that route and go straight to the running map. The link stays on this device (a #fragment is never sent to the server).
+function openRunLink(){
+ const h=new URLSearchParams(location.hash.slice(1)),poly=h.get('run');
+ if(!poly)return;
+ history.replaceState(null,'',location.pathname+location.search); // a reload, or the same link again, starts fresh
+ let points;
+ // decode() reads 6-decimal polylines; links use 5 decimals, like encodePoly
+ try{points=decode(poly).map(([a,o])=>[a*10,o*10]).filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180)}catch{return}
+ if(points.length<2)return;
+ const name=(h.get('n')||'Route from Tripace Pro').slice(0,120);
+ if(runningMap)$('exit-run').click();
+ choose(points[0],name);
+ if(h.get('u')==='km'||h.get('u')==='mi'){$('unit').value=h.get('u');}
+ unit=$('unit').value;
+ options=[{name,points,distance:lengthOf(points),fromStart:0,kind:'From your Tripace Pro workout',credit:'Tripace Pro'}];
+ render();
+ $('status').textContent='Route from Tripace Pro · '+fmt(options[0].distance)+'. Tripace keeps tracking your workout.';
+ $('start-run-map').click();
+}
+openRunLink();
+addEventListener('hashchange',openRunLink);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
