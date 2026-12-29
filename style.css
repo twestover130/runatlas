@@ -5,3 +5,42 @@ body.running{overflow:hidden}
 .running #map{flex:1;min-height:0;width:100%}
 #run-controls:not([hidden]){display:flex;align-items:center;gap:.5rem;padding:10px 12px max(10px,env(safe-area-inset-bottom));background:white;flex-wrap:wrap}
 #gps-status{flex:1;min-width:9rem}
+.maphead{flex-wrap:wrap;gap:8px 12px}
+#build-route{background:#e5f1db;border-color:#a4bea2;font-weight:650}
+#build-route:hover{background:#d4e9c6}
+body.building{overflow:hidden}
+.building .view{
+ position:fixed;inset:0;z-index:2000;width:100%;height:100%;border:0;border-radius:0;
+ display:flex;flex-direction:column
+}
+.building .maphead,.building .below{display:none}
+.building #map{flex:1;min-height:0;cursor:crosshair}
+#builder-head:not([hidden]),.draw-settings,.draw-actions{
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap
+}
+#builder-head{padding:10px 16px;border-bottom:1px solid #d7e0d8}
+#build-distance{margin-right:auto;font-variant-numeric:tabular-nums;font-weight:700;color:#247849}
+#builder-tools{padding:8px 16px max(12px,env(safe-area-inset-bottom));border-top:1px solid #d7e0d8}
+#build-status{margin:0;font-size:.92rem}
+.draw-settings{justify-content:space-between;margin:4px 0 8px}
+.draw-settings label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+#follow-paths{width:20px;height:20px;min-height:0;margin:0;accent-color:#1c4d3c}
+.draw-actions .primary{width:auto;flex:1}
+.route-dot{
+ display:grid;place-items:center;background:#183a32;color:white;border-radius:50%;
+ border:2px solid white;box-shadow:0 1px 4px #0005;font:700 12px/1 Arial,sans-serif
+}
+.route-dot.origin{background:#fac47c;color:#183a32;border-color:#183a32}
+@media(max-width:540px){
+ .maphead{padding:12px}
+ .maphead span{order:4;width:100%}
+ #builder-head,#builder-tools{padding-inline:10px}
+ #builder-tools button,#builder-head button{font-size:.87rem;padding:8px}
+ .draw-actions{gap:5px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #builder-tools{display:grid;grid-template-columns:auto 1fr;gap:6px 12px}
+ #build-status{grid-column:1/-1}
+ .draw-settings{margin:0}
+}
+#map-location-status:empty{display:none}
