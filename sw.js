@@ -1,6 +1,6 @@
 
-const cacheName = "run-atlas-custom-route-location-v1";
-const assets = ["app.js", "convention-routes.js", "engine.js", "events.json", "icon192.png", "icon512.png", "index.html", "manifest.webmanifest", "parkrun-courses.json", "privacy.html", "race-courses.json", "style.css", "vendor/copyright", "vendor/leaflet.css", "vendor/leaflet.js"];
+const cacheName = "run-atlas-build-a-run-v1";
+const assets = ["app.js", "build-run.js", "convention-routes.js", "engine.js", "events.json", "icon192.png", "icon512.png", "index.html", "manifest.webmanifest", "parkrun-courses.json", "privacy.html", "race-courses.json", "style.css", "vendor/copyright", "vendor/leaflet.css", "vendor/leaflet.js"];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
     cache.addAll(assets.map(path => new Request(path, {cache: 'reload'})))

@@ -1,17 +1,54 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#173a32"><title>Run Atlas · Route finder</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon192.png"><link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css"></head><body>
 <header><div class="brand"><img src="icon192.png" alt="">Run Atlas</div><span>Runner’s field guide</span></header>
 <main><section class="plan"><p class="kicker">ROUTE FINDER</p><h1>Find your run.</h1><p class="intro">Explore running routes from wherever you land.</p>
+<details id="from-workout">
+ <summary>Build a run</summary>
+ <p>Open a completed GPS run in Tripace Pro and tap <b>Build a run in Run Atlas</b>, or choose a route here.</p>
+ <button id="pick-track" type="button">Import GPX</button>
+ <input hidden id="build-file" type="file" accept=".gpx,application/gpx+xml">
+ <select id="source-list" hidden aria-label="Choose saved route"></select>
+ <p id="source-error" role="status"></p>
+</details>
 <form id="request-run"><label for="run-request">Describe your run</label><div class="place"><input id="run-request" required placeholder="3 mile loop from Moscone Center, San Francisco"><button>Find routes</button></div><small>Enter a distance, loop or out-and-back, and a start after “from” or “near”.</small><p id="request-status" role="status"></p></form><details id="saved-runs"><summary>Saved routes</summary><div id="saved-list"></div></details><details><summary>Import a GPX route</summary><p>Choose a GPX track or route exported from <a href="https://www.mapmyrun.com/routes/" target="_blank" rel="noopener">MapMyRun</a> or another running app. The file opens on this device.</p><input id="import-gpx" aria-label="Choose GPX file" type="file" accept=".gpx,application/gpx+xml"><p id="import-status" role="status"></p></details><details><summary>Browse U.S. convention center and destination runs</summary><label for="convention-city">City or destination</label> <select id="convention-city"><option value="">Choose a city</option></select></details><form id="planner"><label for="place">Starting address</label><div class="place"><input id="place" placeholder="Street address, city, state" autocomplete="street-address"><button type="button" id="lookup">Search</button></div><div id="places"></div><div class="gpsrow"><button type="button" id="gps">◎ &nbsp;Use my location</button><button id="pick" type="button">Pick on map</button></div><p id="chosen" role="status">Enter an address or pick a starting point</p>
 <label for="distance">Total distance</label><div class="range"><input type="number" min="0.3" step="any" max="42.2" id="distance" value="3"><select id="unit" aria-label="Distance unit"><option>mi</option><option>km</option></select></div>
 <fieldset><legend>Route shape</legend><div class="shape"><label><input type="radio" name="shape" value="loop" checked>↻ &nbsp; Loop</label><label><input type="radio" name="shape" value="back">⇄ &nbsp; Out &amp; back</label></div></fieldset>
 <button class="primary" id="find">Find running routes</button></form><p class="privacy">Planning uses online map services. Route searches and Follow paths send waypoints to the routing service.</p></section>
-<section class="view"><div class="maphead"><strong>Field map</strong><button type="button" id="build-route">Build custom route</button><span id="mapstate">Choose your start</span><button type="button" id="map-location">Zoom to my location</button><span id="map-location-status" role="status"></span><button id="start-run-map" type="button">Run with map</button></div><div id="builder-head" hidden>
+<section class="view"><div class="maphead"><strong>Field map</strong><button type="button" id="build-route">Build custom route</button><span id="mapstate">Choose your start</span><button type="button" id="map-location">Zoom to my location</button><span id="map-location-status" role="status"></span><button id="start-run-map" type="button">Run with map</button></div><form id="remix" hidden>
+ <div class="remix-heading"><h2>Build a run</h2><button type="button" id="end-remix">Done</button></div>
+ <div class="track-origin"><span id="original-name"></span> <strong id="original-length"></strong></div>
+ <div id="save-original"></div>
+ <div class="remix-fields">
+  <div><label for="goal">New distance</label>
+   <div class="range"><input id="goal" type="number" required step="any" inputmode="decimal">
+    <select id="goal-unit" aria-label="New distance unit"><option>mi</option><option>km</option></select></div>
+  </div>
+  <div><label for="pattern">Route style</label>
+   <select id="pattern">
+    <option value="auto">Best fit</option>
+    <option value="return">Out &amp; back</option>
+    <option value="part">Finish along route</option>
+    <option value="extend">Keep original finish</option>
+   </select>
+  </div>
+ </div>
+ <div class="remix-actions">
+  <label><input id="reverse" type="checkbox"> Reverse direction</label>
+  <button id="edit-path" type="button">Edit on map</button>
+ </div>
+ <p id="remix-info" role="status"></p>
+ <div class="line-key"><span>New run</span><span>Original</span></div>
+</form>
+<div id="builder-head" hidden>
  <strong>Custom route</strong><output id="build-distance">0.00 mi</output>
  <button type="button" id="cancel-build">Cancel</button>
 </div>
 <div id="map" aria-label="Interactive running route map"></div>
 <div id="builder-tools" hidden>
- <p role="status" id="build-status"></p>
+ <div id="branch-control" hidden>
+   <label for="branch">Keep first <output id="branch-length"></output></label>
+   <input type="range" min="1" step="any" id="branch">
+  </div>
+  <p role="status" id="build-status"></p>
  <div class="draw-settings">
   <label><input type="checkbox" id="follow-paths" checked> Follow paths</label>
   <button type="button" id="build-gps">Use my location</button>
@@ -23,4 +60,4 @@
   <button type="button" id="finish-build" class="primary">Finish route</button>
  </div>
 </div><div id="run-controls" hidden><span id="gps-status" role="status"></span><button id="recenter" type="button">Recenter</button><button id="exit-run" type="button">Exit run map</button></div><div class="below"><h2>Route options</h2><p id="status" role="status">Set your starting point and distance to see routes here.</p><button id="more-routes" type="button" hidden>Find more routes</button><div id="routes"></div><div id="sources"></div></div></section></main><footer><a href="privacy.html">Privacy</a></footer>
-<script src="vendor/leaflet.js"></script><script src="engine.js"></script><script src="convention-routes.js"></script><script src="app.js"></script></body></html>
+<script src="vendor/leaflet.js"></script><script src="engine.js"></script><script src="convention-routes.js"></script><script src="build-run.js"></script><script src="app.js"></script></body></html>
