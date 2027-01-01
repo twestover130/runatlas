@@ -44,3 +44,57 @@ body.building{overflow:hidden}
  .draw-settings{margin:0}
 }
 #map-location-status:empty{display:none}
+
+#from-workout {
+ margin:0 0 18px;
+ padding:12px 14px;
+ border-radius:12px;
+ background:#edf4e9;
+}
+#from-workout summary {font-weight:700}
+#from-workout button {font-size:.9rem;padding:8px}
+#source-error:empty {display:none}
+#source-error,.invalid {color:#9d3924}
+#remix {background:#f2f7ee;padding:18px 22px 12px}
+.remix-heading,.remix-actions,.line-key,.track-origin {
+ display:flex;align-items:center;gap:8px;justify-content:space-between;
+}
+.remix-heading h2 {margin:0;font-size:2rem}
+.track-origin {margin:10px 0 2px;color:#466553;overflow-wrap:anywhere}
+.track-origin strong {white-space:nowrap}
+#save-original button {
+ font-size:.9rem;font-weight:600;background:transparent;border:0;
+ padding:0;text-decoration:underline;text-underline-offset:3px;
+}
+.remix-fields {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.remix-fields>div {min-width:0}
+#pattern {display:block;width:100%;margin:6px 0}
+.remix-actions label {display:flex;align-items:center;gap:7px;font-weight:500}
+#reverse {width:18px;height:18px;margin:0;accent-color:#1c4d3c}
+#remix-info {margin:8px 0;font-size:.94rem}
+.line-key {justify-content:flex-start;gap:18px;font-size:.83rem}
+.line-key span:before {content:"";width:26px;display:inline-block;border-top:4px solid #247849;vertical-align:middle;margin-right:6px}
+.line-key span+span:before {border-top:3px dashed #855421}
+.card .use-track,.card.active .use-track {background:#1c4d3c;color:white;margin-top:8px;text-align:center}
+.card button {overflow-wrap:anywhere}
+.building #remix,.running #remix,.remixing #build-route,.remixing #mapstate,.remixing #map-location,.remixing #map-location-status,.remixing .maphead strong {display:none}
+.remixing .maphead {justify-content:flex-end;padding:8px 14px}
+.remixing .maphead #start-run-map {font-weight:600}
+.remixing .below h2 {display:none}
+.remixing .view {display:flex;flex-direction:column}
+.remixing .maphead {order:2}
+.remixing .below {order:3}
+.remixing #map {flex-shrink:0}
+@media(max-width:760px){
+ .remixing main {flex-direction:column-reverse}
+ #remix {padding:12px 14px}
+ .remix-fields {grid-template-columns:1fr;gap:0}
+ .remix-actions {flex-wrap:wrap;font-size:.93rem}
+ .remixing #map {height:clamp(235px,35vh,320px)}
+}
+#source-list {display:block;width:100%;margin-top:8px}
+#source-list[hidden] {display:none}
+#branch-control:not([hidden]) {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#branch {flex:1;min-width:85px;accent-color:#1c4d3c;cursor:pointer;padding:0}
+#branch-length {font-variant-numeric:tabular-nums}
+.remixing.running #map {height:auto;flex:1}

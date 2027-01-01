@@ -59,7 +59,7 @@ $('exit-run').onclick=()=>{
  if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null}
  document.body.classList.remove('running');$('run-controls').hidden=true;refreshMapSize();$('start-run-map').focus();
 };
-function clearResults(){run++;setSearching(false);routeSearch=null;moreRoutes.hidden=true;options=[];overlay.clearLayers();$('routes').replaceChildren();$('sources').replaceChildren();$('status').textContent='Set your starting point and distance to see routes here.'}
+function clearResults(){endRemix();run++;setSearching(false);routeSearch=null;moreRoutes.hidden=true;options=[];overlay.clearLayers();$('routes').replaceChildren();$('sources').replaceChildren();$('status').textContent='Set your starting point and distance to see routes here.'}
 function choose(p,label){clearResults();locationRequest++;start=p;picking=false;$('chosen').textContent=label;$('places').replaceChildren();$('mapstate').textContent='Start selected';map.setView(p,15);if(marker)marker.remove();marker=L.circleMarker(p,{radius:7,color:'#163a31',fillColor:'#fac47c',weight:3,fillOpacity:1}).bindTooltip('Start / finish').addTo(map)}
 $('pick').onclick=()=>{picking=true;$('mapstate').textContent='Tap your starting point';$('map').scrollIntoView({behavior:'smooth',block:'center'})};
 map.on('click',e=>{
@@ -125,7 +125,12 @@ function drawDraft(){
   }).addTo(draftLayer);
  }
  $('build-distance').textContent=(distance/(displayUnit==='mi'?1609.344:1000)).toFixed(2)+' '+displayUnit;
- $('undo-point').disabled=!last;
+ if(draft.target){
+  $('branch-control').hidden=stops.length!==2||!stops[1].recorded;
+  $('branch-length').textContent=fmt(stops[1]?.distance||0);
+  $('build-distance').textContent+=' / '+fmt(draft.target);
+ }
+ $('undo-point').disabled=!last||!!last.recorded;
  $('close-loop').disabled=!ready||meters(last.point,stops[0].point)<2;
  $('finish-build').disabled=!ready||distance===0;
  $('direct-leg').hidden=!failed;
@@ -184,7 +189,9 @@ function addWaypoint(point,closesLoop=false){
  drawDraft();
  connectStops(draft);
 }
-$('build-route').onclick=()=>{
+$('build-route').onclick=()=>beginDraft();
+function beginDraft(seed){
+
  if(busy||draft||runningMap)return;
  locationRequest++;
  picking=false;
@@ -196,7 +203,21 @@ $('build-route').onclick=()=>{
  $('follow-paths').checked=true;
  $('build-gps').disabled=false;
  refreshMapSize();
- if(start){
+ if(seed){
+  draft.target=seed.target;
+  draft.track=seed.original;
+  $('branch-control').hidden=false;
+  $('branch').max=String(lengthOf(seed.original));
+  $('branch').value=String(lengthOf(seed.points));
+  draft.displayUnit=unit;
+  draft.stops=[
+   {point:seed.points[0],distance:0},
+   {point:seed.points.at(-1),line:seed.points,distance:lengthOf(seed.points),recorded:true}
+  ];
+  draft.reference=L.polyline(seed.original,{color:'#855421',weight:4,dashArray:'5 7',interactive:false}).addTo(map);
+  map.fitBounds(draft.reference.getBounds(),{padding:[24,24],maxZoom:17,animate:false});
+  drawDraft();
+ }else if(start){
   map.setView(start,Math.max(15,map.getZoom()),{animate:false});
   addWaypoint(start);
  }else drawDraft();
@@ -219,6 +240,11 @@ $('build-gps').onclick=()=>{
   addWaypoint(point);
  },unavailable,{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
 };
+$('branch').oninput=()=>{
+ const line=shorten(draft.track,$('branch').valueAsNumber);
+ draft.stops[1]={point:line.at(-1),line,distance:lengthOf(line),recorded:true};
+ drawDraft();
+};
 $('undo-point').onclick=()=>{
  draft.stops.pop();
  drawDraft();
@@ -233,6 +259,8 @@ $('close-loop').onclick=()=>addWaypoint(draft.stops[0].point,true);
 function closeBuilder(){
  locationRequest++;
  draftLayer.clearLayers();
+ draft.reference?.remove();
+ $('branch-control').hidden=true;
  draft=null;
  document.body.classList.remove('building');
  $('builder-head').hidden=$('builder-tools').hidden=true;
@@ -244,6 +272,11 @@ $('cancel-build').onclick=()=>{
  const {center,zoom}=draft;
  closeBuilder();
  map.setView(center,zoom,{animate:false});
+ if(remix){
+  previewRemix();
+  $('edit-path').focus();
+  return;
+ }
  $('mapstate').textContent=start?'Start selected':'Choose your start';
  $('build-route').focus();
 };
@@ -251,7 +284,8 @@ $('finish-build').onclick=()=>{
  const {stops,displayUnit}=draft;
  const points=stops.flatMap(stop=>stop.line||[]);
  const distance=lengthOf(points);
- const credit=stops.some(stop=>stop.line&&stop.direct)?'Includes straight-line segments':'Pedestrian paths';
+ const credit=stops.some(stop=>stop.line&&stop.direct)?'Includes straight-line segments':
+  draft.target?'Based on a previous run':'Pedestrian paths';
  closeBuilder();
  choose(points[0],'Custom start');
  unit=displayUnit;
@@ -268,7 +302,14 @@ function localLinks(p,items,failed){
  block.append(link('parkrun event directory · Nov 2026','https://www.parkrun.com/events/'));items.slice(0,4).forEach(e=>block.append(link(e.name,e.url)));
  block.append(link('Strava heatmap','https://www.strava.com/maps/global-heatmap?sport=Run#14/'+p[0]+'/'+p[1]),link('Nearby running clubs','https://www.google.com/maps/search/running+club/@'+p.join(',')+',14z'));
 }
-function show(i){overlay.clearLayers();const o=options[i];L.polyline(o.points,{color:'#fff',weight:9}).addTo(overlay);const line=L.polyline(o.points,{color:'#247849',weight:5}).addTo(overlay);map.fitBounds(line.getBounds(),{padding:[25,25],maxZoom:17});
+function show(i){overlay.clearLayers();const o=options[i];
+ if(remix){
+  L.polyline(remix.source.points,{color:'#855421',weight:4,dashArray:'5 7',interactive:false}).addTo(overlay);
+ }
+ L.polyline(o.points,{color:'#fff',weight:9}).addTo(overlay);const line=L.polyline(o.points,{color:'#247849',weight:5}).addTo(overlay);const bounds=line.getBounds();
+ if(remix)bounds.extend(L.latLngBounds(remix.source.points));
+ map.fitBounds(bounds,{padding:[25,25],maxZoom:17,animate:!remix});
+ if(o.turn)L.circleMarker(o.turn,{radius:7,color:'#754918',fillColor:'#ffc479',fillOpacity:1}).bindTooltip('Turnaround').addTo(overlay);
  if(o.shape==='custom')L.circleMarker(o.points.at(-1),{radius:6,color:'#163a31',fillColor:'#fff',fillOpacity:1}).bindTooltip('Finish').addTo(overlay);else if(o.kind)L.circleMarker(o.points[0],{radius:6,color:'#247849'}).bindTooltip('Course start').addTo(overlay);else if((o.shape||searchShape)==='back')L.circleMarker(o.points[(o.points.length-1)/2],{radius:6,color:'#754918',fillColor:'#ffc479',fillOpacity:1}).bindTooltip('Turnaround').addTo(overlay);marker.bringToFront();Array.from($('routes').children).forEach((n,j)=>{n.classList.toggle('active',i===j);n.firstChild.setAttribute('aria-pressed',String(i===j))})}
 function routeTitle(o,i){return o.name||(fmt(o.distance)+((o.shape||searchShape)==='back'?' out & back':' loop'))}
 function xmlText(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
@@ -339,10 +380,15 @@ const savedKey='runatlas.saved.routes.v1';
 function readSaved(){return JSON.parse(localStorage.getItem(savedKey)||'[]')}
 function listSaved(){
  const list=$('saved-list');list.replaceChildren();
+ const picker=$('source-list');
+ picker.replaceChildren(new Option('Choose saved route…',''));
  try{
   const records=readSaved();
+  picker.hidden=!records.length;
   if(!records.length)list.append(el('p','Routes you save on this device appear here.'));
   for(const item of records){
+   const amount=item.route.distance/(item.unit==='mi'?1609.344:1000);
+   picker.add(new Option(item.route.name+' · '+amount.toFixed(2)+' '+item.unit,item.id));
    const row=el('p'),open=el('button',item.route.name+' · '+(item.route.distance/1000).toFixed(1)+' km'),remove=el('button','Remove');
    open.onclick=()=>{
     choose(item.start,item.label);unit=item.unit;searchShape=item.shape;
@@ -359,13 +405,17 @@ function listSaved(){
 function saveButton(o,title){
  const button=el('button','Save route');
  button.onclick=async()=>{
-  const label=$('chosen').textContent,origin=start.slice(),shape=searchShape,displayUnit=unit;
+  const original=remix?.source===o;
+  const label=original?title:$('chosen').textContent;
+  const origin=(original?o.points[0]:start).slice();
+  const shape=original?(o.shape||'custom'):searchShape;
+  const displayUnit=unit;
   try{
    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(o.points)));
    const id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
    const records=readSaved();
    if(!records.some(r=>r.id===id)){
-    const route={points:o.points,distance:o.distance,shape:o.shape,name:o.name||title+' · '+label,kind:o.kind,credit:o.credit,url:o.url,mapIds:o.mapIds,fromStart:o.fromStart,crossings:o.crossings,evidence:o.evidence?{name:o.evidence.name,url:o.evidence.url}:null};
+    const route={points:o.points,distance:o.distance,shape:o.shape,turn:o.turn,name:o.name||title+' · '+label,kind:o.kind,credit:o.credit,url:o.url,mapIds:o.mapIds,fromStart:o.fromStart,crossings:o.crossings,evidence:o.evidence?{name:o.evidence.name,url:o.evidence.url}:null};
     records.unshift({id,route,start:origin,label,shape,unit:displayUnit});
     localStorage.setItem(savedKey,JSON.stringify(records));
    }
@@ -393,17 +443,30 @@ function parseGpx(text,filename){
  const name=Array.from(parent.children).find(n=>n.localName==='name')?.textContent.trim()||filename.replace(/\.gpx$/i,'');
  return {name,points,distance,fromStart:0,kind:'Imported GPX',credit:'Personal file'};
 }
-$('import-gpx').onchange=async event=>{
+$('source-list').onchange=event=>{
+ try{
+  const record=readSaved().find(item=>item.id===event.target.value);
+  if(record)startRemix(record.route,record.unit);
+ }catch{$('source-error').textContent='Could not open the saved run.'}
+ event.target.value='';
+};
+$('pick-track').onclick=()=>$('build-file').click();
+$('build-file').onchange=$('import-gpx').onchange=async event=>{
  const file=event.target.files[0];if(!file)return;
+ const build=event.target.id==='build-file';
+ const request=++locationRequest;
+ $('source-error').textContent='';
  try{
   if(file.size>12*1024*1024)throw Error('Choose a GPX file smaller than 12 MB.');
   const route=parseGpx(await file.text(),file.name);
+  if(request!==locationRequest||draft||runningMap)return;
+  if(build){startRemix(route,$('unit').value);return}
   choose(route.points[0],route.name);unit=$('unit').value;
   options=[route];render();$('status').textContent='Imported route · '+fmt(route.distance);
   $('import-status').textContent='Route opened. Select Save route to keep it.';
   $('map').scrollIntoView({block:'center'});
- }catch(error){$('import-status').textContent=error.message}
- event.target.value='';
+ }catch(error){$(build?'source-error':'import-status').textContent=error.message}
+ finally{event.target.value=''}
 };
 function render(first=0){const root=$('routes');if(first===0)root.replaceChildren();options.slice(first).forEach((o,index)=>{const i=first+index;const card=el('div');card.className='card';const b=el('button',fmt(o.distance)+' · '+(o.name||'Route '+(i+1)));b.setAttribute('aria-pressed','false');b.onclick=()=>{show(i);$('map').scrollIntoView({behavior:'smooth',block:'center'})};card.append(b);
  const note=el('p');note.className='evidence';if(o.shape==='custom')note.textContent=o.credit;else if(o.kind){note.append(o.kind+' · starts '+fmt(o.fromStart)+' away · ',o.url?link(o.credit,o.url):(o.credit||''));}else if(o.evidence){note.append('Passes within 75 m of ',link(o.evidence.name,o.evidence.url))}else note.textContent='Pedestrian route · running activity unverified';card.append(note);for(const [j,id] of (o.mapIds||[]).entries()){card.append(link('Guide map on MapMyRun'+(o.mapIds.length>1?' '+(j+1):''),'https://www.mapmyrun.com/routes/view/'+id))}card.append(el('p',o.crossings==null?'Mapped crossing estimate unavailable':'Nearby mapped crossing visits: '+o.crossings));
@@ -434,6 +497,13 @@ function render(first=0){const root=$('routes');if(first===0)root.replaceChildre
   card.append(share);
  }
  card.append(download,saveButton(o,title));
+ if(!remix){
+  const build=el('button','Build a run');
+  build.type='button';
+  build.className='use-track';
+  build.onclick=()=>startRemix({...o,name:title},unit);
+  card.append(build);
+ }
  root.append(card)});if(first===0&&options.length)show(0)}
 $('planner').onsubmit=async e=>{e.preventDefault();if(!start){$('chosen').textContent='Use GPS, search for a place, or tap Pick on map first.';return}
  clearResults();const id=run,p=start.slice();unit=$('unit').value;const target=+$('distance').value*(unit==='mi'?1609.344:1000);
@@ -542,10 +612,23 @@ function openRunLink(){
  history.replaceState(null,'',location.pathname+location.search); // a reload, or the same link again, starts fresh
  let points;
  // decode() reads 6-decimal polylines; links use 5 decimals, like encodePoly
- try{points=decode(poly).map(([a,o])=>[a*10,o*10]).filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180)}catch{return}
- if(points.length<2)return;
+ try{
+  // Each coordinate uses one or more 5-bit chunks ending in a low character.
+  if(poly.length>100000||!/^([_-~]{0,5}[?-^][_-~]{0,5}[?-^])+$/.test(poly))throw Error();
+  points=decode(poly).map(([a,o])=>[a*10,o*10]);
+  if(points.length<2||points.some(([a,o])=>Math.abs(a)>90||Math.abs(o)>180)||!lengthOf(points))throw Error();
+ }catch{
+  $('from-workout').open=true;
+  $('source-error').textContent='Could not read this route. Export the GPX from Tripace and import it here.';
+  return;
+ }
  const name=(h.get('n')||'Route from Tripace Pro').slice(0,120);
  if(runningMap)$('exit-run').click();
+ if(draft)closeBuilder();
+ if(h.get('build')==='1'){
+  startRemix({name,points,distance:lengthOf(points),fromStart:0,kind:'Completed run',credit:'Tripace Pro'},h.get('u'));
+  return;
+ }
  choose(points[0],name);
  if(h.get('u')==='km'||h.get('u')==='mi'){$('unit').value=h.get('u');}
  unit=$('unit').value;
@@ -554,6 +637,43 @@ function openRunLink(){
  $('status').textContent='Route from Tripace Pro · '+fmt(options[0].distance)+'. Tripace keeps tracking your workout.';
  $('start-run-map').click();
 }
+
+$('goal-unit').onchange=()=>{
+ const oldScale=unit==='mi'?1609.344:1000;
+ unit=$('unit').value=$('goal-unit').value;
+ if($('goal').value){
+  $('goal').value=($('goal').valueAsNumber*oldScale/(unit==='mi'?1609.344:1000)).toFixed(3);
+ }
+ previewRemix();
+};
+$('goal').oninput=previewRemix;
+$('pattern').onchange=previewRemix;
+$('reverse').onchange=previewRemix;
+$('remix').onsubmit=event=>{
+ event.preventDefault();
+ if(options.length)$('map').scrollIntoView({block:'center'});
+};
+$('end-remix').onclick=()=>{
+ const {source,label}=remix;
+ const route=options[0]||source;
+ choose(route.points[0],label);
+ searchShape=route.shape||'custom';
+ options=[route];
+ render();
+ $('mapstate').textContent='Route selected';
+ $('status').textContent=fmt(route.distance);
+ $('map').scrollIntoView({block:'center'});
+};
+$('edit-path').onclick=()=>{
+ if(!remix||!options.length)return;
+ const {source}=remix;
+ const track=$('reverse').checked?source.points.slice().reverse():source.points;
+ const target=options[0].distance;
+ // Keep the first half for a shorter loop. For longer runs, continue
+ // from the original finish. The remaining distance is visible while drawing.
+ const points=target<remix.distance-1?shorten(track,target/2):track;
+ beginDraft({points,target,original:track});
+};
 openRunLink();
 addEventListener('hashchange',openRunLink);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
